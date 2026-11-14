@@ -93,16 +93,20 @@ Claude Code 가 이 저장소에서 시작할 때 자동으로 읽는 파일이�
 | placeId | `99068902468325` |
 | universeId | `10765561574` |
 
-- 절차: `sh scripts/studio.sh` → **그 창에서** 파일 → Roblox에 게시… (`Publish to Roblox As…`)
-  → `roblox tcg - test`. 게시되면 창 제목이 플레이스 이름으로 바뀐다
+- **커맨드로 게시(권장): `ROBLOX_API_KEY=<키> sh scripts/publish.sh`**
+  로컬 CI 를 돌리고 통과하면 `build.rbxlx` 를 Open Cloud 로 올린다. 키는 파일에 안 적는다
+- 키 발급: create.roblox.com/dashboard/credentials → API System **`universe-places`** ·
+  Operations **Write** · Experience `roblox tcg - test`. 고정 IP 가 없으면 IP 제한 토글은 끈다
+- **`rojo upload` 는 쓰지 않는다 — 두 군데가 깨져 있다.** `--api_key` 를 줘도 `x-api-key`
+  헤더를 붙이지 않아 "Missing API Key Header" 가 돌아오고, 쿠키 자동 탐지도 안 된다
+  (요즘 Studio 는 쿠키를 DPAPI 로 암호화해 `LocalStorage\RobloxCookies.dat` 에 넣는데
+  rojo 7.7 은 옛 레지스트리 키 `HKCU\Software\Roblox\RobloxStudioBrowser` 만 본다).
+  그래서 빌드는 rojo 가, 업로드는 curl 이 한다(`scripts/publish.sh`)
+- Studio 로 게시할 수도 있다: `sh scripts/studio.sh` → **그 창에서** 파일 → Roblox에 게시…
+  (`Publish to Roblox As…`) → `roblox tcg - test`. 게시되면 창 제목이 플레이스 이름으로 바뀐다
 - 게시 뒤 **게임 설정 → 보안 → "Studio의 API 서비스 접근 허용"** 을 켠다
-  (크로스서버 매칭에 필요. `docs/matchmaking.md`)
-- **`rojo upload` 는 지금 쓸 수 없다** — 요즘 Studio 는 로그인 쿠키를 레지스트리가 아니라
-  DPAPI 로 암호화한 `LocalStorage\RobloxCookies.dat` 에 넣는데 rojo 7.7 은 옛 레지스트리 키
-  (`HKCU\Software\Roblox\RobloxStudioBrowser`)만 본다 → "could not find your Roblox auth cookie".
-  CLI 로 올리려면 Open Cloud API 키를 받아
-  `rojo upload --api_key <키> --universe_id 10765561574 --asset_id 99068902468325`
-- 게시가 됐는지 확인하는 법: `%LOCALAPPDATA%\Roblox\logs` 의 최신 Studio 로그에서
+  (크로스서버 매칭에 필요. `docs/matchmaking.md`). 2026-11-15 에 켰다
+- Studio 로 게시했을 때 됐는지 보는 법: `%LOCALAPPDATA%\Roblox\logs` 의 최신 Studio 로그에서
   첫 줄 명령줄이 `build.rbxlx` 인지 보고, `placeid: 0` 이 `placeid: 99068902468325` 로
   바뀌는지 본다. 안 바뀌었으면 그 창에서는 게시가 안 된 것이다
 

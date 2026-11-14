@@ -816,6 +816,11 @@ function Controller:onAction(key)
 		self.battle:toggleLog()
 		return
 	end
+	-- 무덤도 화면이 직접 처리한다. 스냅샷에 이미 다 들어 있어서 서버에 물을 것이 없다.
+	if key == "grave" then
+		self.battle:toggleGrave()
+		return
+	end
 	-- 판 밖으로 나가는 요청은 대전이 아니라 로비가 받는다.
 	-- (예약 서버에서는 로비로 텔레포트하는 일이라 매치 러너가 할 수 있는 일이 아니다)
 	if key == "leave" or key == "requeue" then

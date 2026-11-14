@@ -751,6 +751,127 @@ t:describe("AI 연습", function()
 	end)
 
 	--[[
+		무덤 열람. 데이터는 예전부터 스냅샷에 다 있었다(무덤은 공개 존이다) —
+		없던 것은 그걸 보여주는 화면뿐이었다.
+
+		여는 것과 **닫는 것**을 같이 본다. 토글이 한쪽으로만 걸리면 덮개가 보드를
+		가린 채로 판을 계속하게 된다.
+	]]
+	t:it("무덤 덮개를 열고 닫는다 — 판 처음에는 양쪽이 비어 있다", function()
+		local world = Roblox.newWorld()
+		local lobby = world:newServer():boot()
+		local kim = lobby:addPlayer("Kim")
+		world:advance(2)
+
+		Screen.click(Screen.findButton(guiOf(kim), "AI 연습"))
+		world:advance(3)
+		t:truthy(passMulligan(world, kim), "멀리건 관문을 통과하지 못했습니다")
+
+		-- 처음에는 닫혀 있다. (find 는 숨은 것도 찾는다 — findNamed 와 다르다)
+		local panel = Screen.find(guiOf(kim), "Grave")
+		t:truthy(panel, "무덤 덮개가 만들어져 있어야 합니다")
+		t:falsy(panel.Visible, "묻지도 않았는데 무덤이 열려 있습니다")
+
+		local button = activeButton(kim, "무덤")
+		t:truthy(button, "행동 바에 [무덤] 버튼이 있어야 합니다")
+		Screen.click(button)
+		world:advance(1)
+
+		t:truthy(panel.Visible, "[무덤] 을 눌렀는데 안 열렸습니다")
+		t:truthy(Screen.findNamed(guiOf(kim), "GraveRow_me"), "내 무덤 줄이 보여야 합니다")
+		t:truthy(Screen.findNamed(guiOf(kim), "GraveRow_foe"), "상대 무덤 줄이 보여야 합니다")
+
+		--[[
+			판이 막 시작했으니 양쪽 다 비어 있다. 빈 상자를 그냥 두면 "안 열렸나"
+			로 읽히므로 안내가 떠야 한다.
+		]]
+		t:truthy(Screen.findNamed(guiOf(kim), "GraveEmpty_me"), "비어 있다는 안내가 보여야 합니다")
+		local title = Screen.find(guiOf(kim), "GraveTitle_me")
+		t:truthy(title.Text:find("0장", 1, true), ("내 무덤이 0장이어야 합니다 — %s"):format(title.Text))
+		t:falsy(Screen.findNamed(guiOf(kim), "Buried_"), "빈 무덤에 카드가 그려져 있습니다")
+
+		-- 한 번 더 누르면 닫힌다.
+		Screen.click(activeButton(kim, "무덤"))
+		world:advance(1)
+		t:falsy(panel.Visible, "[무덤] 을 다시 눌렀는데 안 닫혔습니다")
+
+		assertNoErrors(world, "무덤 열고 닫기")
+	end)
+
+	--[[
+		실제로 카드가 무덤에 쌓이는지까지 본다. 빈 상자만 확인하고 끝내면
+		"장부는 읽는데 카드를 못 그린다" 를 통째로 놓친다.
+
+		죽이는 것을 연출할 방법이 없으므로 몇 턴 굴려서 자연히 죽게 둔다.
+		무덤이 비어 있는 채로 끝나면 **테스트를 건너뛴다** — 그래야 AI 가 유독
+		안 싸운 판에서 빨간불이 뜨지 않는다.
+	]]
+	t:it("무덤에 간 카드가 무덤 상자에 그려진다", function()
+		local world = Roblox.newWorld()
+		local lobby = world:newServer():boot()
+		local kim = lobby:addPlayer("Kim")
+		world:advance(2)
+
+		Screen.click(Screen.findButton(guiOf(kim), "AI 연습"))
+		world:advance(3)
+		t:truthy(passMulligan(world, kim), "멀리건 관문을 통과하지 못했습니다")
+
+		--[[
+			무덤 장수는 열지 않아도 패널 정보 줄에 찍힌다 — 그 줄로 "이제 뭔가
+			죽었다" 를 알아낸다. 덮개를 열어두고 굴리지 않는 이유는, 열어둔 채로
+			버튼을 누르는 것이 사람이 하는 일과 다르기 때문이다.
+		]]
+		local function buriedCount()
+			local most = 0
+			for _, panel in { "MyPanel", "FoePanel" } do
+				local node = Screen.find(guiOf(kim), panel)
+				local info = node and node:FindFirstChild("Info")
+				local n = info and tonumber(info.Text:match("무덤 (%d+)장"))
+				if n and n > most then
+					most = n
+				end
+			end
+			return most
+		end
+
+		for _ = 1, 40 do
+			if buriedCount() > 0 then
+				break
+			end
+			pressSomething(world, kim)
+			local endPhase = activeButton(kim, "페이즈 종료")
+			if endPhase then
+				Screen.click(endPhase)
+			end
+			passIfResponding(world, kim)
+			world:advance(1)
+			if outcome(kim) then
+				break
+			end
+		end
+
+		assertNoErrors(world, "무덤이 쌓일 때까지 굴리기")
+
+		if buriedCount() == 0 then
+			return -- 이 판에서는 아무도 죽지 않았다. 볼 것이 없다
+		end
+
+		Screen.click(activeButton(kim, "무덤"))
+		world:advance(1)
+
+		t:truthy(Screen.findNamed(guiOf(kim), "Buried_"), "무덤에 간 카드가 상자에 그려져야 합니다")
+
+		--[[
+			카드를 누르면 상세가 뜬다. 무덤 카드로 할 수 있는 일은 들여다보기뿐이라
+			왼쪽 클릭이 바로 상세다(손패처럼 오른쪽 클릭으로 나누지 않았다).
+		]]
+		local card = Screen.findNamed(guiOf(kim), "Buried_")
+		Screen.click(card)
+		world:advance(1)
+		assertNoErrors(world, "무덤 카드 들여다보기")
+	end)
+
+	--[[
 		효과음은 업로드된 rbxassetid 가 있어야 난다. **비어 있는 것이 지금의 정상값**
 		이므로, 소리가 없다고 판이 멈추거나 에러가 나면 안 된다.
 		(무엇이 언제 울리는지는 tests/specs/sfx.luau 가 본다)

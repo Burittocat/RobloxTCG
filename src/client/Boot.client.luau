@@ -66,6 +66,7 @@ local SHORTCUTS = {
 	[Enum.KeyCode.E] = "endPhase",
 	[Enum.KeyCode.P] = "pass",
 	[Enum.KeyCode.L] = "log",
+	[Enum.KeyCode.G] = "grave",
 	[Enum.KeyCode.Escape] = "cancel",
 	[Enum.KeyCode.R] = "restart",
 }

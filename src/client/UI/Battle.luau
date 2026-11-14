@@ -73,6 +73,7 @@ function Battle.new(parent)
 	}
 
 	self.logOpen = false
+	self.graveOpen = false
 	self.toastToken = 0
 	self.flashToken = 0
 
@@ -176,6 +177,8 @@ function Battle:setVisible(visible)
 	if not visible then
 		self.logPanel.Visible = false
 		self.logOpen = false
+		self.gravePanel.Visible = false
+		self.graveOpen = false
 	end
 end
 
@@ -426,6 +429,7 @@ function Battle:build(parent)
 	--------------------------------------------------------------------
 	self:makeToast(root)
 	self:makeLogPanel(root)
+	self:makeGravePanel(root)
 	self:makeEndOverlay(root)
 
 	--[[
@@ -524,7 +528,7 @@ function Battle:makePlayerPanel(parent, slot, position)
 		Parent = panel,
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, 0, 0, 0),
-		Size = UDim2.new(0, 240, 0, 22),
+		Size = UDim2.new(0, 300, 0, 22),
 		TextSize = Theme.text.small,
 		TextColor3 = Theme.color.textDim,
 		TextXAlignment = Enum.TextXAlignment.Right,
@@ -638,6 +642,7 @@ function Battle:makeActionBar(parent)
 	addButton("cancel", "선택 취소", 23)
 	addButton("clear", "선언 취소", 24)
 	addButton("log", "로그", 25)
+	addButton("grave", "무덤", 26)
 
 	self:makeMiniLog(bar)
 
@@ -746,6 +751,90 @@ function Battle:makeLogPanel(parent)
 	}, {
 		Widgets.listLayout(Enum.FillDirection.Vertical, 2, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Top),
 	})
+end
+
+--[[
+	무덤 열람.
+
+	[로그] 와 같은 성격의 덮개지만 **양쪽 무덤을 한 상자에** 넣는다. 판 중에 무덤을
+	여는 이유는 거의 "상대가 무엇을 잃었나" 이고, 따로 열게 하면 둘을 번갈아 누르게 된다.
+
+	ZIndex 20 — 로그(15) 위, 카드 상세(25) 아래다. 무덤 카드를 누르면 상세가
+	이 덮개 **위에** 떠야 읽을 수 있다.
+]]
+function Battle:makeGravePanel(parent)
+	self.gravePanel = Widgets.panel({
+		Name = "Grave",
+		Parent = parent,
+		Visible = false,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(760, 460),
+		BackgroundColor3 = Theme.color.bgDeep,
+		ZIndex = 20,
+	}, {
+		Widgets.padding(14),
+	})
+
+	self.graveRows = {}
+
+	local function section(slot, title, top)
+		local heading = Widgets.label(title, {
+			Name = "GraveTitle_" .. slot,
+			Parent = self.gravePanel,
+			Position = UDim2.fromOffset(0, top),
+			Size = UDim2.new(1, 0, 0, 22),
+			Font = Theme.font.bold,
+			TextSize = Theme.text.label,
+			TextColor3 = (slot == "me") and Theme.color.me or Theme.color.foe,
+			ZIndex = 21,
+		})
+
+		--[[
+			가로 스크롤이다. 무덤은 판이 길어지면 열 몇 장이 되는데, 세로로 쌓으면
+			카드 생김새를 못 알아볼 크기까지 줄여야 한다.
+		]]
+		local row = new("ScrollingFrame", {
+			Name = "GraveRow_" .. slot,
+			Parent = self.gravePanel,
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(0, top + 26),
+			Size = UDim2.new(1, 0, 0, 184),
+			CanvasSize = UDim2.new(),
+			AutomaticCanvasSize = Enum.AutomaticSize.X,
+			ScrollingDirection = Enum.ScrollingDirection.X,
+			ScrollBarThickness = 4,
+			ScrollBarImageColor3 = Theme.color.stroke,
+			ZIndex = 21,
+		}, {
+			Widgets.listLayout(Enum.FillDirection.Horizontal, 6, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Top),
+		})
+
+		--[[
+			빈 안내는 줄 **안에 넣지 않는다.** 줄의 자식은 Reconcile 의 장부가
+			관리한다 — 장부에 없는 자식이 섞이면 레이아웃 차례가 흔들린다.
+		]]
+		local empty = Widgets.label("· 아직 비어 있어요", {
+			Name = "GraveEmpty_" .. slot,
+			Parent = self.gravePanel,
+			Position = UDim2.fromOffset(0, top + 26),
+			Size = UDim2.new(1, 0, 0, 40),
+			TextSize = Theme.text.small,
+			TextColor3 = Theme.color.textFaint,
+			ZIndex = 21,
+		})
+
+		self.graveRows[slot] = { heading = heading, row = row, empty = empty, title = title }
+	end
+
+	section("me", "내 무덤", 0)
+	section("foe", "상대 무덤", 222)
+end
+
+function Battle:toggleGrave()
+	self.graveOpen = not self.graveOpen
+	self.gravePanel.Visible = self.graveOpen
 end
 
 function Battle:makeEndOverlay(parent)
@@ -1928,7 +2017,15 @@ function Battle:renderPlayerPanel(panel, state, playerId, opts)
 
 	panel.cost.Text = ("◆ %d / %d"):format(available, total)
 	panel.cost.TextColor3 = available > 0 and Theme.color.accent or Theme.color.textFaint
-	panel.info.Text = ("패 %d장   ·   덱 %d장"):format(player.handCount, player.deckCount)
+	--[[
+		무덤 장수도 여기 있다. [무덤] 을 열지 않아도 "몇 장 잃었나" 는 보여야 한다 —
+		열어야만 보이면 판을 멈추고 덮개를 띄우는 습관이 생긴다.
+	]]
+	panel.info.Text = ("패 %d장   ·   덱 %d장   ·   무덤 %d장"):format(
+		player.handCount,
+		player.deckCount,
+		#player.graveyard
+	)
 
 	if panel.stroke then
 		local targeted = opts.highlights.player[playerId]
@@ -2356,6 +2453,78 @@ end
 		concedeArmed = boolean?, -- 항복을 한 번 눌러 되묻는 중
 	}
 ]]
+--[[
+	무덤.
+
+	데이터는 이미 다 와 있다 — `Rules.viewFor` 가 무덤을 **공개 존**으로 보고
+	장부(`players[id].graveyard`)와 카드 상세(`state.cards`)를 양쪽 다 내려준다.
+	여기서 서버에 물어볼 것은 없다.
+
+	덮개가 닫혀 있어도 그린다. 로그와 같은 이유다 — 열 때부터 그리기 시작하면
+	여는 순간 한 프레임이 빈 상자로 보인다. Reconcile 이 장부를 들고 있으므로
+	두 번째 렌더부터는 하는 일이 없다.
+
+	차례는 장부 순서 그대로다(먼저 죽은 것이 왼쪽). 최근 것을 왼쪽에 두면
+	하나 죽을 때마다 줄 전체가 밀려서, 보고 있던 카드가 눈앞에서 이동한다.
+]]
+function Battle:renderGrave(state)
+	for slot, section in self.graveRows do
+		local playerId = (slot == "me") and self.me or self.foe
+		local player = state.players[playerId]
+		local ids = (player and player.graveyard) or {}
+
+		local items: { any } = {}
+
+		for _, instanceId in ids do
+			local instance = state.cards[instanceId]
+
+			--[[
+				장부에 있는데 상세가 없는 경우는 지금 없다(무덤은 공개 존이다).
+				그래도 걸러둔다 — 없는 것을 그리려 들면 화면 전체가 죽는다.
+			]]
+			if instance then
+				local def = Registry.mustGet(instance.defId)
+
+				table.insert(items, {
+					key = instanceId,
+					build = function()
+						--[[
+							흐리게 그린다(playable = false). 손패와 같은 생김새로 두면
+							"지금 낼 수 있는 카드" 로 읽힌다.
+
+							왼쪽·오른쪽 클릭 둘 다 상세다. 무덤 카드로는 할 수 있는
+							일이 들여다보기밖에 없어서, 손패처럼 둘을 나눌 이유가 없다.
+						]]
+						local function open()
+							self:inspect(def)
+						end
+
+						local card = CardView.handCard(def, {
+							playable = false,
+							onClick = open,
+							onInspect = open,
+						})
+
+						--[[
+							이름을 갈아준다. handCard 는 "Hand_<카드>" 로 짓는데,
+							그 이름으로 손패 장수를 세는 쪽(테스트 헬퍼)이 있다 —
+							무덤에 쌓인 카드가 손패로 세어지면 안 된다.
+						]]
+						card.Name = "Buried_" .. def.id
+
+						return card
+					end,
+				})
+			end
+		end
+
+		Reconcile.children(section.row, items)
+
+		section.heading.Text = ("%s   ·   %d장"):format(section.title, #items)
+		section.empty.Visible = (#items == 0)
+	end
+end
+
 function Battle:render(state, opts)
 	--[[
 		**소리는 "바뀐 순간" 에만 난다.** 화면은 갱신마다 통째로 다시 그리므로,
@@ -2561,12 +2730,13 @@ function Battle:render(state, opts)
 	self:renderCenter(state, opts)
 	self:renderHand(state, opts)
 	self:renderLog(state)
+	self:renderGrave(state)
 
 	--------------------------------------------------------------------
 	-- 버튼
 	--------------------------------------------------------------------
 	for key, button in self.buttons do
-		if key == "log" or key == "concede" then
+		if key == "log" or key == "grave" or key == "concede" then
 			Widgets.setEnabled(button, not state.finished)
 		else
 			Widgets.setEnabled(button, ((opts.buttons or {})[key] == true) and not opts.busy)

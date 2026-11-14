@@ -48,6 +48,7 @@ local ENUMS = {
 		"E",
 		"P",
 		"L",
+		"G",
 		"R",
 		"Q",
 		"Escape",

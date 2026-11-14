@@ -85,8 +85,33 @@ Claude Code 가 이 저장소에서 시작할 때 자동으로 읽는 파일이�
    **꾸미기 화면과 테두리 색**(특히 서리 · 물결이 카드 바탕 위에서 읽히는지, 하이라이트와 헷갈리지 않는지) ·
    **카드 뒷면 무늬 글자**(● ◆ ▲ ★ 가 Gotham 에서 네모로 안 나오는지, 26px 칸에서 보이는지)
 
+## 게시 (배포)
+
+| 무엇 | 값 |
+|---|---|
+| 게임 이름 | `roblox tcg - test` |
+| placeId | `99068902468325` |
+| universeId | `10765561574` |
+
+- 절차: `sh scripts/studio.sh` → **그 창에서** 파일 → Roblox에 게시… (`Publish to Roblox As…`)
+  → `roblox tcg - test`. 게시되면 창 제목이 플레이스 이름으로 바뀐다
+- 게시 뒤 **게임 설정 → 보안 → "Studio의 API 서비스 접근 허용"** 을 켠다
+  (크로스서버 매칭에 필요. `docs/matchmaking.md`)
+- **`rojo upload` 는 지금 쓸 수 없다** — 요즘 Studio 는 로그인 쿠키를 레지스트리가 아니라
+  DPAPI 로 암호화한 `LocalStorage\RobloxCookies.dat` 에 넣는데 rojo 7.7 은 옛 레지스트리 키
+  (`HKCU\Software\Roblox\RobloxStudioBrowser`)만 본다 → "could not find your Roblox auth cookie".
+  CLI 로 올리려면 Open Cloud API 키를 받아
+  `rojo upload --api_key <키> --universe_id 10765561574 --asset_id 99068902468325`
+- 게시가 됐는지 확인하는 법: `%LOCALAPPDATA%\Roblox\logs` 의 최신 Studio 로그에서
+  첫 줄 명령줄이 `build.rbxlx` 인지 보고, `placeid: 0` 이 `placeid: 99068902468325` 로
+  바뀌는지 본다. 안 바뀌었으면 그 창에서는 게시가 안 된 것이다
+
 ## 이번에 배운 함정
 
+- **게시는 `build.rbxlx` 를 연 창에서 해야 한다.** 2026-11-15 에 클라우드 플레이스를
+  "Roblox에서 열기" 로 **따로 연 창**에서 게시해서, 예전 내용이 자기 자신에게 다시 올라갔다
+  (게임이 그대로였다). 로컬 파일 창은 `placeid: 0` 이고, 클라우드 창은 처음부터
+  `placeid: 99068902468325` 다 — 로그의 이 값으로 어느 창인지 가린다
 - 로블록스는 글자를 **글리프가 아니라 줄 상자(line box)로** 가운데 맞춘다. 그 상자에는 `g` · `y`
   처럼 밑으로 내려가는 글자 자리가 들어 있어서, 대문자 하나(동전의 "G")를 가운데 맞추면
   아래로 처져 보인다 — 1px 올려서 눈으로 맞췄다(`Widgets.goldIcon`)

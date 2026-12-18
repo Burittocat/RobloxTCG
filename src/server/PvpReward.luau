@@ -40,6 +40,9 @@ function PvpReward.rank(campaignStore, runner, leaderboard)
 		return notes
 	end
 
+	-- 시즌은 판이 끝난 시각으로 정한다. 시즌 첫 판이면 applyResult 가 먼저 지난 시즌을 정산한다.
+	local seasonId = Rank.Season.idOf(os.time())
+
 	for seatId = 1, 2 do
 		local seat = runner.seats[seatId]
 		local other = runner.seats[if seatId == 1 then 2 else 1]
@@ -51,7 +54,7 @@ function PvpReward.rank(campaignStore, runner, leaderboard)
 			local theirMmr = other.mmr or Rank.Mmr.initial
 
 			local ok, summary = campaignStore:change(who, function(progress)
-				return Rank.applyResult(progress, won, myMmr, theirMmr, state.turn)
+				return Rank.applyResult(progress, won, myMmr, theirMmr, state.turn, seasonId)
 			end)
 
 			if not ok then
@@ -59,7 +62,8 @@ function PvpReward.rank(campaignStore, runner, leaderboard)
 			elseif summary then
 				notes[seatId] = { text = Rank.describe(summary), kind = "info" }
 				-- 순위표는 정렬용 사본이다. 실패해도 판 결과는 그대로 둔다(LeaderboardStore 머리말).
-				if leaderboard and summary.points ~= 0 then
+				-- 시즌을 넘겼으면 점수가 그대로여도 새 시즌 표에 처음 올린다.
+				if leaderboard and (summary.points ~= 0 or summary.season) then
 					leaderboard:record(seat.userId, summary.after)
 				end
 			end

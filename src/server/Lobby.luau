@@ -236,15 +236,12 @@ function Lobby:onPlayerAdded(player)
 
 	local joinData = player:GetJoinData()
 	local teleportData = joinData and joinData.TeleportData
-
-	if type(teleportData) == "table" and teleportData.autoQueue then
-		self:enqueue(player)
-		return
-	end
+	local autoQueue = type(teleportData) == "table" and teleportData.autoQueue
 
 	--[[
 		랭크 점수를 읽어 시작 화면을 다시 띄운다. 한 박자 뒤에 한다 — 시작 화면은 저장소를
 		기다리지 않고 먼저 떠 있어야 한다. 그 사이에 다른 화면으로 갔으면 건드리지 않는다.
+		달이 바뀐 뒤 첫 접속이면 지난 시즌을 정산하고(settleSeason) 그 한 줄을 시작 화면에 띄운다.
 	]]
 	task.spawn(function()
 		task.wait()
@@ -252,11 +249,42 @@ function Lobby:onPlayerAdded(player)
 			return
 		end
 		self.campaignStore:get(player)
+		local settled = self:settleSeason(player)
 		local current = self.screens[player]
-		if current and current.screen == Screen.Home and current.rankPoints == nil then
-			self:home(player, current.text)
+		if current and current.screen == Screen.Home and (current.rankPoints == nil or settled) then
+			self:home(player, settled or current.text)
 		end
 	end)
+
+	if autoQueue then
+		self:enqueue(player)
+	end
+end
+
+--[[
+	시즌이 바뀌었으면 지난 시즌 보상을 주고 랭크 점수를 내린다(Rank.rollSeason). -> 알림 글자 | nil
+
+	대전 서버도 시즌 첫 판에서 같은 정산을 한다(Rank.applyResult 의 seasonId) — 로비를 거치지
+	않고 "다시 매칭" 으로 바로 큐에 선 사람이 있어서다. 둘 중 먼저 만진 쪽이 정산하고,
+	나중 쪽은 이미 이번 시즌이라 아무것도 안 한다(UpdateAsync 안에서 판정하므로 두 번 주지 않는다).
+]]
+function Lobby:settleSeason(player)
+	local seasonId = Rank.Season.idOf(os.time())
+	-- 읽어 둔 값으로 먼저 본다. 넘길 것이 없는 대부분의 접속에서 저장소 요청(UpdateAsync)을 아낀다.
+	if not Rank.rollSeason(self.campaignStore:get(player), seasonId) then
+		return nil
+	end
+	local ok, rolled = self.campaignStore:change(player, function(progress)
+		return Rank.rollSeason(progress, seasonId)
+	end)
+	if not ok or not rolled then
+		return nil
+	end
+	-- 새 시즌 순위표에 이번 시즌 시작 점수로 올린다. 실패해도 다음 판에 맞춰진다.
+	if rolled.after > 0 then
+		self.leaderboard:record(player.UserId, rolled.after)
+	end
+	return Rank.describeSeason(rolled)
 end
 
 --==========================================================================
@@ -735,6 +763,8 @@ function Lobby:openProfile(player, backTo)
 		backTo = backTo or "home",
 		name = player.DisplayName,
 		rankPoints = Rank.pointsOf(progress),
+		seasonPeak = Rank.peakOf(progress),
+		season = Rank.Season.name(Rank.Season.idOf(os.time())),
 		place = LeaderboardStore.placeIn(self.leaderboard:top(), player.UserId),
 		wins = progress.rankedWins or 0,
 		losses = progress.rankedLosses or 0,
@@ -821,6 +851,7 @@ function Lobby:openLeaderboard(player)
 			place = LeaderboardStore.placeIn(rows, player.UserId),
 		},
 		size = LeaderboardStore.Size,
+		season = Rank.Season.name(Rank.Season.idOf(os.time())),
 	})
 end
 

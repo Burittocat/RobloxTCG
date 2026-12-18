@@ -74,15 +74,17 @@ end
 
 	  { screen = "home",    text = ?, rankPoints = ? }  시작 화면. rankPoints 는 보이는 랭크 점수
 	                          (MMR 은 어느 화면에도 싣지 않는다 — 숨은 점수다. Rank 머리말)
-	  { screen = "profile", mine, backTo, name, rankPoints, place?, wins, losses,
+	  { screen = "profile", mine, backTo, name, rankPoints, seasonPeak, season, place?, wins, losses,
 	                        deck = { { id, count }, ... }?, deckPlayable?, frame, back,
 	                        collected, total, cleared, stages, gold? }
 	                          프로필. mine 이 거짓이면 남의 것이라 deck · deckPlayable · gold 가 없다.
+	                          season 은 "2026년 12월 시즌", seasonPeak 은 이번 시즌 최고 랭크 점수
 	                          place 는 순위표 안이면 순위, 밖이면 nil. backTo 는 [뒤로] 가 보낼 kind
 	                          ("battle" 이면 보내지 않고 클라이언트가 겹친 프로필을 닫는다)
 	  { screen = "leaderboard", rows = { { place, userId, name, points }, ... },
-	                        me = { userId, name, points, place? }, size }
-	                          순위표. rows 는 1등부터. me.place 가 nil 이면 위 size 명 밖이다
+	                        me = { userId, name, points, place? }, size, season }
+	                          순위표. rows 는 1등부터. me.place 가 nil 이면 위 size 명 밖이다.
+	                          시즌마다 새 표라 season("2026년 12월 시즌")을 제목에 단다
 	  { screen = "queued",  elapsed = <이미 기다린 초> }
 	                          시각이 아니라 경과 초다. 클라이언트 시계와 서버 시계를
 	                          빼면 시계가 어긋난 사람의 타이머가 망가진다.

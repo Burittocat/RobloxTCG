@@ -24,12 +24,22 @@
 	GetSortedAsync 는 DataStore 요청 한도를 먹는다. 사람마다 순위표를 열 때마다 부르면
 	인원이 많은 서버에서 한도에 닿는다. 그래서 위 목록을 CACHE_SECONDS 동안 들고 있고,
 	이 서버에서 점수를 새로 적으면 바로 버린다(방금 끝난 판이 순위표에 안 보이면 이상하다).
+
+	--------------------------------------------------------------------------
+	시즌마다 새 표 (2026-12-18)
+
+	저장소 이름이 시즌 번호를 단다 — `RankLeaderboard_s<시즌>` (Rank.Season.boardName).
+	시즌이 바뀌면 랭크 점수가 내려가는데(Rank.rollSeason), 표가 하나면 리셋된 사람이
+	순위표에서는 지난 시즌 점수로 위에 남는다. 서버는 달을 넘겨 살아 있을 수 있으므로
+	표는 **부를 때마다 지금 시즌으로** 고른다. 예전 표 `RankLeaderboard_v1` 은 시즌이 생기기 전
+	기록이라 더 읽지 않는다(지우지는 않는다).
 ]]
 
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local STORE_NAME = "RankLeaderboard_v1"
+local Season = require(ReplicatedStorage:WaitForChild("Shared").Rank.Season)
 
 local LeaderboardStore = {}
 LeaderboardStore.__index = LeaderboardStore
@@ -42,18 +52,29 @@ function LeaderboardStore.new()
 
 	self.names = {} -- UserId -> 이름
 	self.rows = nil -- 마지막으로 읽은 위 목록
+	self.rowsSeason = nil -- 그 목록이 어느 시즌 것인가
 	self.readAt = -math.huge
-
-	local ok, store = pcall(function()
-		return DataStoreService:GetOrderedDataStore(STORE_NAME)
-	end)
-	if ok then
-		self.store = store
-	else
-		warn("[TCG] 순위표 저장소를 열지 못했습니다 — 순위표가 비어 보입니다: " .. tostring(store))
-	end
+	self.warned = false
 
 	return self
+end
+
+--[[
+	지금 시즌의 표. 못 열면 nil (경고는 한 번만).
+	하네스 함정(CLAUDE.md): 표 객체를 들고 있지 않고 부를 때마다 이름으로 연다.
+]]
+function LeaderboardStore:store()
+	local ok, store = pcall(function()
+		return DataStoreService:GetOrderedDataStore(Season.boardName(Season.idOf(os.time())))
+	end)
+	if ok then
+		return store
+	end
+	if not self.warned then
+		self.warned = true
+		warn("[TCG] 순위표 저장소를 열지 못했습니다 — 순위표가 비어 보입니다: " .. tostring(store))
+	end
+	return nil
 end
 
 local function keyFor(userId)
@@ -69,12 +90,16 @@ end
 	실패해도 판 결과는 그대로다(머리말). 경고만 남긴다.
 ]]
 function LeaderboardStore:record(userId, points)
-	if not self.store or type(userId) ~= "number" or type(points) ~= "number" then
+	if type(userId) ~= "number" or type(points) ~= "number" then
+		return false
+	end
+	local store = self:store()
+	if not store then
 		return false
 	end
 
 	local ok, err = pcall(function()
-		self.store:SetAsync(keyFor(userId), math.max(0, math.floor(points)))
+		store:SetAsync(keyFor(userId), math.max(0, math.floor(points)))
 	end)
 	if not ok then
 		warn(("[TCG] 순위표에 적지 못했습니다 (%d): %s"):format(userId, tostring(err)))
@@ -117,15 +142,22 @@ end
 	못 읽으면 직전에 읽은 것을, 그것도 없으면 빈 목록을 준다.
 ]]
 function LeaderboardStore:top()
+	local season = Season.idOf(os.time())
+	if self.rowsSeason ~= season then
+		-- 달이 바뀌었다. 지난 시즌 목록은 "직전에 읽은 것" 으로도 주지 않는다.
+		self.rows = nil
+		self.rowsSeason = season
+	end
 	if self.rows and os.clock() - self.readAt < LeaderboardStore.CacheSeconds then
 		return self.rows
 	end
-	if not self.store then
+	local store = self:store()
+	if not store then
 		return self.rows or {}
 	end
 
 	local ok, page = pcall(function()
-		return self.store:GetSortedAsync(false, LeaderboardStore.Size):GetCurrentPage()
+		return store:GetSortedAsync(false, LeaderboardStore.Size):GetCurrentPage()
 	end)
 	if not ok then
 		warn(("[TCG] 순위표를 읽지 못했습니다: %s"):format(tostring(page)))

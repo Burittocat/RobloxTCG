@@ -58,12 +58,22 @@ function PublicProfile.build(stores, userId, backTo)
 	local collection = stores.collection:read(userId)
 	local have, total = Collection.progress(collection)
 
+	--[[
+		그 사람이 달이 바뀐 뒤 아직 안 들어왔으면 저장값은 지난 시즌 점수다. 보여줄 때는
+		넘긴 모습으로 보여준다 — **저장하지는 않는다**(남의 저장값을 만들거나 바꾸지 않는다).
+		보상 정산은 그 사람이 다음에 들어올 때 한다.
+	]]
+	local seasonId = Rank.Season.idOf(os.time())
+	local ranked = Rank.rollSeason(progress, seasonId) or progress
+
 	return {
 		screen = Net.LobbyScreen.Profile,
 		mine = false,
 		backTo = backTo,
 		name = stores.leaderboard:nameOf(userId),
-		rankPoints = Rank.pointsOf(progress),
+		rankPoints = Rank.pointsOf(ranked),
+		seasonPeak = Rank.peakOf(ranked),
+		season = Rank.Season.name(seasonId),
 		place = LeaderboardStore.placeIn(stores.leaderboard:top(), userId),
 		wins = progress.rankedWins or 0,
 		losses = progress.rankedLosses or 0,

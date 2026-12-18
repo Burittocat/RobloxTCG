@@ -1052,7 +1052,9 @@ t:describe("같은 서버 매칭", function()
 		t:eq(stored.rankedWins, 1)
 
 		-- 순위표(정렬용 사본)에도 올라간다. 점수가 안 바뀐 쪽(0점에서 진 Kim)은 안 적는다.
-		local board = world.orderedStores["RankLeaderboard_v1"] or {}
+		-- 순위표는 시즌마다 새 표다(LeaderboardStore 머리말). 하네스 시계 = 2027-01-15.
+		local Season = require("../src/shared/Rank/Season")
+		local board = world.orderedStores[Season.boardName(Season.idOf(1_800_000_000))] or {}
 		t:eq(board[("user_%d"):format(lee.UserId)], 20, "이긴 사람이 순위표에 올라야 합니다")
 		t:eq(board[("user_%d"):format(kim.UserId)], nil)
 
@@ -1232,10 +1234,86 @@ t:describe("랭크 · 프로필", function()
 	end)
 
 	--------------------------------------------------------------------
+	-- 시즌 (src/shared/Rank — 규칙은 tests/specs/rank.luau)
+	--------------------------------------------------------------------
+
+	local Season = require("../src/shared/Rank/Season")
+	-- 하네스의 가상 os.time 은 1_800_000_000 에서 시작한다(2027-01-15). 테스트는 몇 초 안에 끝나 달을 넘지 않는다.
+	local NOW_SEASON = Season.idOf(1_800_000_000)
+
+	t:it("달이 바뀐 뒤 첫 접속 — 지난 시즌 보상을 주고 점수를 내린다 (한 번만)", function()
+		local world = Roblox.newWorld()
+		local lobby = world:newServer():boot()
+		local kim = lobby:addPlayer("Kim")
+		storeProgress(world, kim, {
+			cleared = 0,
+			gold = 40,
+			rankPoints = 620, -- 골드
+			seasonPeak = 700,
+			season = NOW_SEASON - 1,
+			mmr = 1300,
+			rankedWins = 20,
+			rankedLosses = 9,
+		})
+		world:advance(2)
+		assertNoErrors(world, "시즌 정산")
+
+		local stored = world.dataStores[PROGRESS][("user_%d"):format(kim.UserId)]
+		t:eq(stored.season, NOW_SEASON)
+		t:eq(stored.rankPoints, 200, "골드 → 실버 기준점")
+		t:eq(stored.gold, 40 + 100, "골드 티어 보상 (Rank.Tiers 의 seasonGold)")
+		t:eq(stored.mmr, 1300, "MMR 은 그대로")
+		t:eq(stored.rankedWins, 20, "통산 전적은 그대로")
+
+		t:truthy(Screen.hasText(guiOf(kim), "시즌 종료"), "시작 화면에 정산을 알려야 합니다")
+		t:truthy(Screen.hasText(guiOf(kim), "실버 200점"), "새 점수가 시작 화면에 떠야 합니다")
+
+		-- 새 시즌 순위표에 시작 점수로 올라간다
+		local board = world.orderedStores[Season.boardName(NOW_SEASON)] or {}
+		t:eq(board[("user_%d"):format(kim.UserId)], 200)
+
+		-- 다시 들어와도 또 주지 않는다
+		lobby:removePlayer(kim)
+		world:advance(1)
+		local again = lobby:addPlayer("Kim", { player = { Name = "Kim", DisplayName = "Kim", UserId = kim.UserId } })
+		world:advance(2)
+		local after = world.dataStores[PROGRESS][("user_%d"):format(again.UserId)]
+		t:eq(after.gold, 140, "보상은 한 번")
+		t:falsy(Screen.hasText(guiOf(again), "시즌 종료"))
+	end)
+
+	t:it("이번 시즌 사람의 접속은 저장값을 건드리지 않는다", function()
+		local world = Roblox.newWorld()
+		local lobby = world:newServer():boot()
+		local kim = lobby:addPlayer("Kim")
+		local progress = { cleared = 0, gold = 0, rankPoints = 245, seasonPeak = 300, season = NOW_SEASON, mmr = 1100 }
+		storeProgress(world, kim, progress)
+		world:advance(2)
+		assertNoErrors(world, "이번 시즌 접속")
+		t:falsy(Screen.hasText(guiOf(kim), "시즌 종료"))
+		t:eq(world.dataStores[PROGRESS][("user_%d"):format(kim.UserId)].rankPoints, 245)
+	end)
+
+	t:it("프로필에 이번 시즌 이름과 시즌 최고 티어가 보인다", function()
+		local world = Roblox.newWorld()
+		local lobby = world:newServer():boot()
+		local kim = lobby:addPlayer("Kim")
+		storeProgress(world, kim, { cleared = 0, gold = 0, rankPoints = 480, seasonPeak = 520, season = NOW_SEASON })
+		world:advance(2)
+
+		Screen.click(Screen.findButton(guiOf(kim), "프로필"))
+		world:advance(1)
+		local profile = Screen.find(guiOf(kim), "TCGProfile")
+		t:truthy(Screen.hasText(profile, Season.name(NOW_SEASON)), "시즌 이름")
+		t:truthy(Screen.hasText(profile, "시즌 최고 골드"), "최고 티어가 지금보다 높으면 같이 말한다")
+	end)
+
+	--------------------------------------------------------------------
 	-- 순위표 (src/server/LeaderboardStore.luau)
 	--------------------------------------------------------------------
 
-	local BOARD = "RankLeaderboard_v1"
+	-- 순위표는 시즌마다 새 표다 — 하네스 시계(2027-01-15)의 시즌 표.
+	local BOARD = Season.boardName(NOW_SEASON)
 
 	--[[
 		순위표에 남 셋을 미리 올려 둔다. 이 월드에 접속한 적 없는 사람들이라 이름은

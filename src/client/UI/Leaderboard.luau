@@ -83,7 +83,7 @@ function Leaderboard:build(parent)
 		Widgets.listLayout(Enum.FillDirection.Vertical, 10, Enum.HorizontalAlignment.Center),
 	})
 
-	Widgets.label("순위표", {
+	self.titleLabel = Widgets.label("순위표", {
 		Parent = column,
 		LayoutOrder = 1,
 		Size = UDim2.new(1, 0, 0, 40),
@@ -212,6 +212,9 @@ function Leaderboard:render(payload)
 
 	local rows = payload.rows or {}
 	local me = payload.me or {}
+
+	-- 시즌마다 새 표다(LeaderboardStore 머리말). 어느 시즌 표인지 제목에 적는다.
+	self.titleLabel.Text = if type(payload.season) == "string" then ("순위표 — %s"):format(payload.season) else "순위표"
 
 	for _, row in rows do
 		if type(row) == "table" and type(row.place) == "number" then

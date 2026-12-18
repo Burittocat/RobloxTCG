@@ -352,6 +352,14 @@ function Profile:render(payload)
 	if tonumber(payload.place) then
 		nextText = ("순위 %d위 · %s"):format(payload.place, nextText)
 	end
+	-- 시즌 최고 티어가 지금보다 높으면 같이 말한다 — 시즌 보상은 최고 티어로 받는다(Rank 머리말 "시즌").
+	local peakTier = Rank.tierOf(tonumber(payload.seasonPeak) or points)
+	if peakTier.points > tier.points then
+		nextText = ("시즌 최고 %s · %s"):format(peakTier.name, nextText)
+	end
+	if type(payload.season) == "string" then
+		nextText = ("%s · %s"):format(payload.season, nextText)
+	end
 	self.nextLabel.Text = nextText
 
 	local wins, losses = tonumber(payload.wins) or 0, tonumber(payload.losses) or 0
